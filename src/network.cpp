@@ -28,6 +28,18 @@ void Network::buildIndexes() {
     }
 }
 
+int Network::feederCount() const {
+    return feeders.size();
+}
+
+int Network::servicePointCount() const {
+    return service_points.size();
+}
+
+int Network::sdpCount() const {
+    return delivery_points.size();
+}
+
 const std::vector<int>& Network::servicePointsOf(int feederId) const{
     static const std::vector<int> empty;
     auto it = points_of_feeder.find(feederId);
@@ -82,4 +94,7 @@ const Service_Delivery_Point& Network::getSdp(int id) const{
         throw std::out_of_range("Service Delivery Point " + std::to_string(id) + " not found in network");
     }
     return it->second;
+}
+const std::unordered_map<int, LV_Feeder>& Network::getFeeders() const {
+    return feeders;
 }

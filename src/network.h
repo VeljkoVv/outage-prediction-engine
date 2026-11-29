@@ -18,6 +18,11 @@ class Network{
         const LV_Feeder& getFeeder(int id) const;
         const Service_Point& getServicePoint(int id) const;
         const Service_Delivery_Point& getSdp(int id) const;
+        const std::unordered_map<int, LV_Feeder>& getFeeders() const;
+
+        int feederCount() const;
+        int servicePointCount() const;
+        int sdpCount() const;
 
         void loadNetwork(Database& db);
         void buildIndexes();
@@ -32,4 +37,6 @@ class Network{
 
         std::unordered_map<int, std::vector<int>> points_of_feeder;
         std::unordered_map<int, std::vector<int>> sdps_of_point;
+
+
 };
