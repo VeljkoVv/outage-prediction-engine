@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 PredictorEngine::PredictorEngine(const Network& net): network(net) {}
 
@@ -13,6 +14,9 @@ void PredictorEngine::loadState(Database& db){
     }
     for(const auto& tc : db.loadTroubleCalls()){
         addTroubleCall(tc);
+        if (tc.isEmergency() && tc.getStatus() == CallStatus::Open) {
+            emergencies.push_back(tc.getId());
+        }
     }
 
     for (const auto& [tcId, tc] : calls) {
@@ -25,6 +29,22 @@ void PredictorEngine::loadState(Database& db){
 
     next_outage_id = db.maxId("outage", "outage_id") + 1;
     next_call_id = db.maxId("trouble_call", "call_id") + 1;
+}
+
+void PredictorEngine::saveState(Database& db) {
+    db.exec("BEGIN;");
+    try {
+        for (const auto& [id, outage] : outages) {
+            db.saveOutage(outage);
+        }
+        for (const auto& [id, call] : calls) {
+            db.saveCall(call);
+        }
+        db.exec("COMMIT;");
+    } catch (...) {
+        db.exec("ROLLBACK;");
+        throw;
+    }
 }
 
 void PredictorEngine::addOutage(const Outage& o){
@@ -197,6 +217,15 @@ void PredictorEngine::restoreOutage(int id, Outage::TimePoint at) {
     for (int callId : it->second.getCallIds()) {
         calls.at(callId).close();
     }
+}
+
+void PredictorEngine::resolveEmergency(int callId) {
+    auto it = std::find(emergencies.begin(), emergencies.end(), callId);
+    if (it == emergencies.end()) {
+        throw std::out_of_range("Call " + std::to_string(callId) + " is not an emergency");
+    }
+    emergencies.erase(it);
+    calls.at(callId).close();
 }
 
 std::optional<int> PredictorEngine::findOpenOutage(ElementType type, int elementId) const {

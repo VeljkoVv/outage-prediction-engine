@@ -10,6 +10,7 @@ public:
     PredictorEngine(const Network& net);
 
     void loadState(Database& db);
+    void saveState(Database& db);
 
     int onTroubleCall(const Trouble_Call& call);
     void tryRollUpFeeder(int id);
@@ -20,6 +21,7 @@ public:
     int openCallCount() const;
     void confirmOutage(int id);
     void restoreOutage(int id, Outage::TimePoint at);
+    void resolveEmergency(int callId);
 
     std::optional<int> findOpenOutage(ElementType type, int elementId) const;
     int createOutage(ElementType type, int elementId, Outage::TimePoint startedAt);
