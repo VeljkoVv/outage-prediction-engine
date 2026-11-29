@@ -121,6 +121,56 @@ void PredictorEngine::tryRollUpTransformer(){
     }
 }
 
+int PredictorEngine::openOutageCount() const {
+    int count = 0;
+    for (const auto& [id, outage] : outages) {
+        if (outage.isOpen()) {
+            count++;
+        }
+    }
+    return count;
+}
+
+int PredictorEngine::predictedOutageCount() const {
+    int count = 0;
+    for (const auto& [id, outage] : outages) {
+        if (outage.isOpen() && outage.getStatus() == OutageStatus::Predicted) {
+            count++;
+        }
+    }
+    return count;
+}
+
+int PredictorEngine::openCallCount() const {
+    int count = 0;
+    for (const auto& [id, call] : calls) {
+        if (call.isOpen()) {
+            count++;
+        }
+    }
+    return count;
+}
+
+void PredictorEngine::confirmOutage(int id) {
+    auto it = outages.find(id);
+    if (it == outages.end()) {
+        throw std::out_of_range("Outage " + std::to_string(id) + " not found");
+    }
+    it->second.confirm();
+}
+
+void PredictorEngine::restoreOutage(int id, Outage::TimePoint at) {
+    auto it = outages.find(id);
+    if (it == outages.end()) {
+        throw std::out_of_range("Outage " + std::to_string(id) + " not found");
+    }
+    it->second.restore(at);
+
+    for (int callId : it->second.getCallIds()) {
+        calls.at(callId).close();
+    }
+}
+
 std::optional<int> PredictorEngine::findOpenOutage(ElementType type, int elementId) const {
     for (const auto& [id, outage] : outages) {
         if (outage.isOpen() && outage.getType() == type && outage.getElementId() == elementId) {
@@ -142,4 +192,12 @@ void PredictorEngine::alertDispatch(int callId) {
 
 const std::vector<int>& PredictorEngine::getEmergencies() const {
     return emergencies;
+}
+
+const std::unordered_map<int, Outage>& PredictorEngine::getOutages() const{
+    return outages;
+}
+
+const Outage& PredictorEngine::getOutage(int id) const{
+    return outages.at(id);
 }

@@ -2,6 +2,8 @@
 #include "trouble_call.h"
 #include <iostream>
 #include <chrono>
+#include <ctime>
+#include <iomanip>
 
 
 Menu::Menu(PredictorEngine& eng, const Network& net) : engine(eng), network(net) {}
@@ -51,8 +53,29 @@ void Menu::handleChoice(int choice){
     }
 }
 
-void Menu::showNetwork(){
+std::string Menu::outageTag(ElementType type, int id) const {
+    if (auto o = engine.findOpenOutage(type, id)) {
+        return "  [OUTAGE #" + std::to_string(*o) + "]";
+    }
+    return "";
+}
 
+void Menu::showNetwork(){
+    std::cout << network.getTransformer().getName() << " (" << network.getTransformer().getId() << ")" 
+                                                    << outageTag(ElementType::Transformer, network.getTransformer().getId()) << std::endl;
+
+    for (const auto& [feederId, feeder] : network.getFeeders()) {
+        std::cout << " \t" << feeder.getName() << " (" << feederId << ")" 
+                           << outageTag(ElementType::Feeder, feederId) << std::endl;
+
+        for (int spId : network.servicePointsOf(feederId)) {
+            std::cout << "\t\t" << network.getServicePoint(spId).getName() << " (" << spId << ")" 
+                                << outageTag(ElementType::ServicePoint, spId) << std::endl;
+            for (int sdpId : network.sdpsOf(spId)) {
+                std::cout << "\t\t\t" << network.getSdp(sdpId).getName() << " (" << sdpId << ")" << std::endl;
+            }
+        }
+    }
 }
 void Menu::troubleCall(){
     std::cout << "-------------------------------------------------------" << std::endl;
@@ -67,7 +90,7 @@ void Menu::troubleCall(){
 }
 
 CallType Menu::callType() {
-    std::cout << "Call type:\n"
+    std::cout << "\nCall type:\n"
               << "1. No power\n"
               << "2. Partial power\n"
               << "3. Flickering\n"
@@ -92,13 +115,98 @@ CallType Menu::callType() {
 }
 
 void Menu::showOutages(){
-
+    if(engine.openOutageCount() == 0){
+        std::cout << "\nNo open outages" << std::endl;
+        return;
+    }
+    printOutages(false);
 }
+
+void Menu::printOutages(bool isPredicted){
+    int count;
+    if(isPredicted){
+        count = engine.predictedOutageCount();
+    } else{
+        count = engine.openOutageCount();
+    }
+    std::cout << "--- Outages (" << count << ") ---" << std::endl;
+    std::cout << "ID \tElement \t\tStatus \t\tCalls \tCustomers \tStarted at" << std::endl;
+    for(const auto& [id, outage] : engine.getOutages()){
+        if (!outage.isOpen()) {
+            continue;
+        }
+        if (isPredicted && outage.getStatus() != OutageStatus::Predicted) {
+            continue;
+        }
+        std::cout << outage.getId();
+            switch(outage.getType()){
+                case ElementType::ServicePoint:
+                    std::cout << "\tService Point ";
+                    break;
+                case ElementType::Feeder:
+                    std::cout << "\tFeeder ";
+                    break;
+                default:
+                    std::cout << "\tTransformer ";
+                    break;
+            }
+        std::cout << outage.getElementId();
+        switch(outage.getStatus()){
+            case OutageStatus::Cancelled:
+                std::cout << "\tCancelled";
+                break;
+            case OutageStatus::Confirmed:
+                std::cout << "\tConfirmed";
+                break;
+            case OutageStatus::Merged:
+                std::cout << "\tMerged";
+                break;
+            case OutageStatus::Predicted:
+                std::cout << "\tPredicted";
+                break;
+            default:
+                std::cout << "\tRestored";
+                break;
+        }
+        std::time_t start = std::chrono::system_clock::to_time_t(outage.getStartedAt());
+        std::cout << "\t" << outage.getCallIds().size() 
+                  << "\t" << network.customersUnder(outage) 
+                  << "\t\t" << std::put_time(std::localtime(&start), "%H:%M") << std::endl;
+    }
+}
+
 void Menu::confirmOutage(){
-
+    if (engine.predictedOutageCount() == 0) {
+        std::cout << "\nNo outages to confirm" << std::endl;
+        return;
+    }
+    printOutages(true);
+    
+    std::cout << "Type ID to confirm (0 to go back): ";
+    int choice;
+    std::cin >> choice;
+    if(choice == 0){
+        return;
+    }
+    engine.confirmOutage(choice);
+    std::cout << "Outage " << choice << " confirmed." << std::endl;
 }
-void Menu::restorePower(){
 
+void Menu::restorePower(){
+    if (engine.openOutageCount() == 0) {
+        std::cout << "\nNo outages to restore" << std::endl;
+        return;
+    }
+    printOutages(true);
+    
+    std::cout << "Type ID to restore (0 to go back): ";
+    int choice;
+    std::cin >> choice;
+    if(choice == 0){
+        return;
+    }
+    engine.restoreOutage(choice, std::chrono::system_clock::now());
+    std::cout << "\nOutage " << choice << " restored." << std::endl;
 }
 
 void Menu::startMenu(){
@@ -108,8 +216,8 @@ void Menu::startMenu(){
     std::cout << "Feeders: " << network.feederCount() 
               << "\tService points: " << network.servicePointCount()
               << "\tCustomers: " << network.sdpCount() << std::endl;
-    std::cout << "Open outages: "  
-              << "\tOpen calls: " << std::endl;
+    std::cout << "Open outages: " << engine.openOutageCount()
+              << "\tOpen calls: " << engine.openCallCount() << std::endl;
     std::cout << "-------------------------------------------------------" << std::endl;
     std::cout << "1. Show network" << std::endl;
     std::cout << "2. New trouble call" << std::endl;

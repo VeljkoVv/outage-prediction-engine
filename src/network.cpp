@@ -14,6 +14,7 @@ void Network::loadNetwork(Database& db){
     for(const auto& sdp : db.loadServiceDeliveryPoints()){
         addSdp(sdp);
     }
+    buildIndexes();
 }
 
 void Network::buildIndexes() {
@@ -38,6 +39,24 @@ int Network::servicePointCount() const {
 
 int Network::sdpCount() const {
     return delivery_points.size();
+}
+
+int Network::customersUnder(const Outage& outage) const{
+    int count = 0;
+    switch(outage.getType()){
+        case ElementType::ServicePoint:
+            count = sdpsOf(outage.getElementId()).size();
+            break;
+        case ElementType::Feeder:
+            for(const auto& a : servicePointsOf(outage.getElementId())){
+                count += sdpsOf(a).size();
+            }
+            break;
+        default:
+            count = sdpCount();
+            break;
+    }
+    return count;
 }
 
 const std::vector<int>& Network::servicePointsOf(int feederId) const{
