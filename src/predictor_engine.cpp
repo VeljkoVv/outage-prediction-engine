@@ -7,6 +7,34 @@
 
 PredictorEngine::PredictorEngine(const Network& net): network(net) {}
 
+void PredictorEngine::loadState(Database& db){
+    for(const auto& o : db.loadOutages()){
+        addOutage(o);
+    }
+    for(const auto& tc : db.loadTroubleCalls()){
+        addTroubleCall(tc);
+    }
+
+    for (const auto& [tcId, tc] : calls) {
+        int outageId = tc.getOutageId();
+        auto it = outages.find(outageId);
+        if (it != outages.end()) {
+            it->second.addCall(tcId);
+        }
+    }
+
+    next_outage_id = db.maxId("outage", "outage_id") + 1;
+    next_call_id = db.maxId("trouble_call", "call_id") + 1;
+}
+
+void PredictorEngine::addOutage(const Outage& o){
+    outages.insert({o.getId(), o});
+}
+
+void PredictorEngine::addTroubleCall(const Trouble_Call& tc){
+    calls.insert({tc.getId(), tc});
+}
+
 int PredictorEngine::onTroubleCall(const Trouble_Call& call){
     int spId = network.getSdp(call.getDeliveryPointId()).getPointId();
     int feederId = network.getServicePoint(spId).getFeederId();
@@ -198,6 +226,18 @@ const std::unordered_map<int, Outage>& PredictorEngine::getOutages() const{
     return outages;
 }
 
+const std::unordered_map<int, Trouble_Call>& PredictorEngine::getCalls() const{
+    return calls;
+}
+
 const Outage& PredictorEngine::getOutage(int id) const{
     return outages.at(id);
+}
+
+const Trouble_Call& PredictorEngine::getCall(int id) const {
+    return calls.at(id);
+}
+
+int PredictorEngine::newCallId() {
+    return next_call_id++;
 }
